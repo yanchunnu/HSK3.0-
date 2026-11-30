@@ -95,7 +95,7 @@ class PlaybackTests(unittest.TestCase):
  def test_single_character_words_have_time_before_next_clip(self):
   self.queue([{'no':991,'kind':'word','audio':'first.mp3'},{'no':230,'kind':'word','audio':'second.mp3'}])
   self.page.wait_for_function('window.__utterances.some(u => u.text==="越")')
-  self.assertEqual(self.ev('window.__utterances.find(u => u.text==="越").rate'),0.65)
+  self.assertEqual(self.ev('window.__utterances.find(u => u.text==="越").rate'),0.48)
   self.assertEqual(self.ev('window.__audios.length'),0)
   self.ev('window.__utterances.find(u => u.text==="越").onend()')
   self.page.wait_for_timeout(200)
