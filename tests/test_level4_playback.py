@@ -56,6 +56,31 @@ class Level4Tests(unittest.TestCase):
   self.assertEqual(self.ev('window.__utterances.filter(u => u.text==="嗯").length'),1)
   self.assertEqual(self.ev('window.__utterances.find(u => u.text==="祝").rate'),0.35)
   self.ev('stopPlayback()')
+ def test_quiet_fallback_clip_is_boosted_to_normal_peak(self):
+  self.ev('''() => {
+    window.__gains = [];
+    class FakeCtx {
+      get state() { return 'running'; }
+      resume() { return Promise.resolve(); }
+      decodeAudioData() { return Promise.resolve({ getChannelData: () => new Float32Array([0.25, -0.25, 0.1]) }); }
+      createMediaElementSource() { return { connect(node) { return node; } }; }
+      createGain() { const gain = { gain: { value: 0 }, connect() {} }; window.__gains.push(gain); return gain; }
+    }
+    window.AudioContext = FakeCtx;
+    window.webkitAudioContext = FakeCtx;
+    window.fetch = () => Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) });
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: undefined });
+  }''')
+  self.ev('playQueue([{no:9,kind:"word",text:"嗯",audio:"clip.mp3"}],"slow")')
+  self.page.wait_for_function('window.__gains.length===1')
+  self.assertAlmostEqual(self.ev('window.__gains[0].gain.value'), 0.89/0.25, places=2)
+  self.assertEqual(self.ev('state.currentAudio.playbackRate'), 0.5)
+  self.assertFalse(self.ev('state.currentAudio.paused'))
+  self.ev('stopPlayback()')
+  self.ev('studyAudioCtx.decodeAudioData = () => Promise.resolve({ getChannelData: () => new Float32Array([0.95, -0.4]) })')
+  self.ev('playQueue([{no:10,kind:"word",text:"祝",audio:"loud.mp3"}],"loud")')
+  self.page.wait_for_function('state.currentAudio && state.currentAudio.src==="loud.mp3" && !state.currentAudio.paused')
+  self.assertEqual(self.ev('window.__gains.length'), 1)
  def test_search_and_visibility(self):
   self.page.locator('#search').fill('差（一）点儿');self.assertEqual(self.page.locator('article.card').count(),1)
   for button,selector in [('pinyinToggle','.pinyin'),('meaningToggle','.meaning'),('translationToggle','.translation')]:

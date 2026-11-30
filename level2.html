@@ -68,8 +68,8 @@
       .toTop { right:10px; bottom:56px; width:44px; height:44px; font-size:19px; }
     }
   </style>
-  <link rel="stylesheet" href="typing-test.css?v=20261130-onesec">
-  <script src="typing-test.js?v=20261130-onesec"></script>
+  <link rel="stylesheet" href="typing-test.css?v=20261201-loud">
+  <script src="typing-test.js?v=20261201-loud"></script>
 </head>
 <body>
 <!-- mobile playback controls v2 -->
@@ -163,6 +163,37 @@ function notePlayPath(kind) {
     document.body.appendChild(el);
   }
   el.textContent = kind;
+}
+let studyAudioCtx = null;
+function studyAudioContext() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  if (!studyAudioCtx) studyAudioCtx = new Ctx();
+  if (studyAudioCtx.state === 'suspended' && studyAudioCtx.resume) studyAudioCtx.resume();
+  return studyAudioCtx;
+}
+function boostQuietClip(audio) {
+  const ctx = studyAudioContext();
+  if (!ctx || typeof fetch !== 'function' || !audio.src) return Promise.resolve(1);
+  return fetch(audio.src).then(response => {
+    if (!response.ok) throw new Error('clip');
+    return response.arrayBuffer();
+  }).then(bytes => ctx.decodeAudioData(bytes)).then(buffer => {
+    const data = buffer.getChannelData(0);
+    let peak = 0;
+    for (let i = 0; i < data.length; i++) {
+      const value = data[i] < 0 ? -data[i] : data[i];
+      if (value > peak) peak = value;
+    }
+    const target = 0.89;
+    if (peak >= target || peak < 0.02) return 1;
+    const gainValue = Math.min(4, target / peak);
+    const source = ctx.createMediaElementSource(audio);
+    const gain = ctx.createGain();
+    gain.gain.value = gainValue;
+    source.connect(gain).connect(ctx.destination);
+    return gainValue;
+  }).catch(() => 1);
 }
 
 function spokenWordLength(item) {
@@ -277,21 +308,30 @@ function playQueue(entries, label) {
         audio.playbackRate = oneChar ? 0.5 : Math.min(chosen, 0.75);
         audio.preservesPitch = true;
         const started = performance.now();
-        notePlayPath(oneChar ? 'slow-clip' : 'slow-clip');
+        let clipGain = 1;
+        const gainLabel = () => clipGain > 1.05 ? ' x' + clipGain.toFixed(1) : '';
         audio.onended = () => {
           if (runId !== state.runId || state.currentAudio !== audio) return;
           state.currentAudio = null;
-          notePlayPath('slow-clip ' + Math.round(performance.now() - started) + 'ms');
+          notePlayPath('slow-clip ' + Math.round(performance.now() - started) + 'ms' + gainLabel());
           goNext();
         };
         audio.onerror = () => {
           if (runId !== state.runId || state.currentAudio !== audio) return;
           fail(`${item.no}번 음원을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 재생하세요.`);
         };
-        audio.play().catch(() => {
-          if (runId === state.runId && state.currentAudio === audio) {
-            fail('음원을 재생하지 못했습니다. 재생 버튼을 다시 눌러 주세요.');
-          }
+        const startClip = () => {
+          if (runId !== state.runId || state.currentAudio !== audio || state.paused) return;
+          notePlayPath('slow-clip' + gainLabel());
+          audio.play().catch(() => {
+            if (runId === state.runId && state.currentAudio === audio) {
+              fail('음원을 재생하지 못했습니다. 재생 버튼을 다시 눌러 주세요.');
+            }
+          });
+        };
+        boostQuietClip(audio).then(gainValue => {
+          clipGain = gainValue || 1;
+          startClip();
         });
       };
       const speakOnce = () => {
