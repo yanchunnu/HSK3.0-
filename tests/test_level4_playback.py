@@ -34,14 +34,17 @@ class Level4Tests(unittest.TestCase):
   self.ev('playQueue([{no:1,audio:fixedAudio(1,"word")}],"old");playQueue([{no:2,audio:fixedAudio(2,"word")}],"new")');self.ev('window.__audios[0].onended();window.__audios[0].onerror()');self.assertTrue(self.ev('state.currentAudio.src.endsWith("0002-word.mp3")'))
   self.ev('state.currentAudio.onerror()');self.assertFalse(self.ev('state.speaking'));self.assertIn('2번',self.page.locator('#status').inner_text());self.assertEqual(self.ev('window.__utterances.length'),0)
   self.ev('playQueue([{no:3,audio:fixedAudio(3,"word")}],"stop");stopPlayback()');self.assertFalse(self.ev('state.speaking'));self.assertTrue(self.page.locator('.play').first.is_enabled())
- def test_one_character_word_waits_before_the_next_clip(self):
+ def test_one_character_word_is_spoken_slowly_twice(self):
   self.ev('playQueue([{no:9,kind:"word",text:"嗯",audio:fixedAudio(9,"word")},{no:10,kind:"word",text:"祝",audio:fixedAudio(10,"word")}],"short")')
+  self.page.wait_for_function('window.__utterances.length===1')
+  self.assertEqual(self.ev('window.__utterances[0].text'),'嗯')
+  self.assertEqual(self.ev('window.__utterances[0].rate'),0.7)
+  self.assertEqual(self.ev('window.__audios.length'),0)
+  self.ev('window.__utterances[0].onend()')
   self.page.wait_for_timeout(400)
-  self.assertEqual(self.ev('window.__audios.length'),1)
-  self.ev('state.currentAudio.onended()')
-  self.page.wait_for_timeout(500)
-  self.assertEqual(self.ev('window.__audios.length'),1)
-  self.page.wait_for_function('window.__audios.length===2',timeout=2000)
+  self.assertEqual(self.ev('window.__utterances.length'),1)
+  self.page.wait_for_function('window.__utterances.length===2',timeout=2000)
+  self.assertEqual(self.ev('window.__utterances[1].text'),'嗯')
   self.ev('stopPlayback()')
  def test_search_and_visibility(self):
   self.page.locator('#search').fill('差（一）点儿');self.assertEqual(self.page.locator('article.card').count(),1)
