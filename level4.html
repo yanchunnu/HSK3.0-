@@ -68,8 +68,8 @@
       .toTop { right:10px; bottom:56px; width:44px; height:44px; font-size:19px; }
     }
   </style>
-  <link rel="stylesheet" href="typing-test.css?v=20261130-shortaudio3">
-  <script src="typing-test.js?v=20261130-shortaudio3"></script>
+  <link rel="stylesheet" href="typing-test.css?v=20261130-onesec">
+  <script src="typing-test.js?v=20261130-onesec"></script>
 </head>
 <body>
 <!-- mobile playback controls v2 -->
@@ -141,6 +141,7 @@ function wordSpeechText(item) {
 const SHORT_WORDS = new Set([9,10,12,24,30,32,33,34,42,50,53,55,58,59,61,62,63,64,65,73,80,83,84,86,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,113,119,120,122,123,134,137,139,140,153,158,159,160,161,177,182,193,194,208,224,234,235,241,250,258,266,277,284,295,296,298,302,312,317,322,323,331,347,352,354,361,362,363,367,371,377,392,393,394,397,400,409,414,416,417,419,421,423,427,429,432,439,443,455,464,469,478,481,486,487,488,490,491,492,498,500,504,506,515,519,521,522,526,532,534,536,537,539,542,543,557,558,565,574,575,579,583,584,587,595,596,607,610,620,621,623,628,630,631,635,644,646,649,662,663,664,666,667,668,669,671,672,673,674,675,676,677,678,679,680,682,684,685,686,687,688,690,694,695,696,700,705,719,720,724,726,728,730,733,735,741,748,757,762,770,772,777,778,784,793,795,812,815,816,817,819,822,823,824,825,826,827,828,835,839,849,853,858,868,884,891,894,908,909,910,911,913,918,922,925,927,928,929,930,931,932,934,939,949,953,955,956,958,959,960,961,962,964,966,968,969,973,977,981,993]);
 
 let speechWarmed = false;
+let oneCharSpeechRate = 0.48;
 function warmSpeechEngine() {
   if (speechWarmed || !window.speechSynthesis) return;
   speechWarmed = true;
@@ -266,7 +267,6 @@ function playQueue(entries, label) {
       };
       const playSlowFile = () => {
         if (runId !== state.runId) return;
-        notePlayPath('slow-clip');
         if (!item.audio) {
           fail(`${item.no}번 음원을 찾지 못했습니다. 잠시 후 다시 시도해 주세요.`);
           return;
@@ -274,11 +274,15 @@ function playQueue(entries, label) {
         const audio = new Audio(item.audio);
         state.currentAudio = audio;
         const chosen = Number(document.getElementById('speechRate').value);
-        audio.playbackRate = Math.min(chosen, 0.75);
+        const oneChar = spokenWordLength(item) === 1;
+        audio.playbackRate = oneChar ? 0.5 : Math.min(chosen, 0.75);
         audio.preservesPitch = true;
+        const started = performance.now();
+        notePlayPath(oneChar ? 'slow-clip' : 'slow-clip');
         audio.onended = () => {
           if (runId !== state.runId || state.currentAudio !== audio) return;
           state.currentAudio = null;
+          notePlayPath('slow-clip ' + Math.round(performance.now() - started) + 'ms');
           goNext();
         };
         audio.onerror = () => {
@@ -301,13 +305,20 @@ function playQueue(entries, label) {
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = voice.lang;
         utterance.voice = voice;
-        utterance.rate = 0.65;
+        const oneChar = spokenWordLength(item) === 1;
+        utterance.rate = oneChar ? oneCharSpeechRate : 0.65;
         utterance.pitch = 1;
         utterance.volume = 1;
+        let startedAt = 0;
+        utterance.onstart = () => { startedAt = performance.now(); };
         utterance.onend = () => {
           if (runId !== state.runId || token !== state.speechToken || state.paused) return;
           state.resumeSpeech = null;
-          notePlayPath('tts');
+          const elapsed = startedAt ? performance.now() - startedAt : 0;
+          if (oneChar && elapsed >= 50 && elapsed < 800) {
+            oneCharSpeechRate = Math.max(0.35, oneCharSpeechRate * (elapsed / 1000));
+          }
+          notePlayPath('tts ' + Math.round(elapsed) + 'ms');
           goNext();
         };
         utterance.onerror = () => {

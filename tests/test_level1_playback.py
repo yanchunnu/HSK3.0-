@@ -23,11 +23,11 @@ class Level1Tests(unittest.TestCase):
   for s in m['sources']:self.assertEqual(hashlib.sha256((ROOT/s['file']).read_bytes()).hexdigest(),s['sha256'])
   self.assertEqual(self.page.get_by_role('link',name='1급 PDF 내려받기').count(),1);self.assertEqual(self.page.locator('nav a').count(),1)
  def test_no_device_voice_needed_repeat_pause_and_resume(self):
-  self.ev('Object.defineProperty(window,"speechSynthesis",{value:undefined})');self.page.locator('#startNo').fill('300');self.page.locator('#wordRepeat').select_option('2');self.page.locator('#sentenceRepeat').select_option('1');self.page.locator('#speechRate').select_option('0.9');self.page.locator('#playAllBoth').click();self.assertEqual(self.ev('state.currentAudio.playbackRate'),.75)
+  self.ev('Object.defineProperty(window,"speechSynthesis",{value:undefined})');self.page.locator('#startNo').fill('300');self.page.locator('#wordRepeat').select_option('2');self.page.locator('#sentenceRepeat').select_option('1');self.page.locator('#speechRate').select_option('0.9');self.page.locator('#playAllBoth').click();self.assertEqual(self.ev('state.currentAudio.playbackRate'),.5)
   self.assertTrue(self.ev('state.currentAudio.src.includes("0300-word.mp3")'));self.ev('togglePause()');self.assertTrue(self.ev('state.currentAudio.paused'));self.ev('togglePause()');self.assertFalse(self.ev('state.currentAudio.paused'))
   self.ev('state.currentAudio.onended()');self.page.wait_for_timeout(200);self.assertEqual(self.ev('window.__audios.length'),1)
   self.page.wait_for_function('window.__audios.length===2',timeout=2000)
-  self.assertEqual(self.ev('state.currentAudio.playbackRate'),.75)
+  self.assertEqual(self.ev('state.currentAudio.playbackRate'),.5)
   self.ev('state.currentAudio.onended()');self.page.wait_for_function('window.__audios.length===3',timeout=2000)
   self.assertTrue(self.ev('state.currentAudio.src.includes("0300-example.mp3")'));self.assertEqual(self.ev('state.currentAudio.playbackRate'),.9)
   self.ev('state.currentAudio.onended()');self.page.wait_for_function('!state.speaking');self.assertEqual(self.ev('window.__utterances.length'),0);self.assertTrue(self.page.locator('#pauseResume').is_disabled())

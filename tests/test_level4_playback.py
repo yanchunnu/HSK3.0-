@@ -38,13 +38,23 @@ class Level4Tests(unittest.TestCase):
   self.ev('playQueue([{no:9,kind:"word",text:"嗯",audio:fixedAudio(9,"word")},{no:10,kind:"word",text:"祝",audio:fixedAudio(10,"word")}],"short")')
   self.page.wait_for_function('window.__utterances.some(u => u.text==="嗯")')
   spoken=self.ev('window.__utterances.find(u => u.text==="嗯")')
-  self.assertEqual(spoken['rate'],0.65)
+  self.assertEqual(spoken['rate'],0.48)
   self.assertEqual(spoken['pitch'],1)
   self.assertEqual(spoken['volume'],1)
   self.assertEqual(self.ev('window.__audios.length'),0)
-  self.ev('window.__utterances.find(u => u.text==="嗯").onend()')
-  self.page.wait_for_timeout(200)
+  self.ev('''() => {
+    const utterance = window.__utterances.find(u => u.text==="嗯");
+    const start = performance.now();
+    const original = performance.now.bind(performance);
+    performance.now = () => start;
+    utterance.onstart();
+    performance.now = () => start + 120;
+    utterance.onend();
+    performance.now = original;
+  }''')
+  self.page.wait_for_function('window.__utterances.some(u => u.text==="祝")', timeout=2000)
   self.assertEqual(self.ev('window.__utterances.filter(u => u.text==="嗯").length'),1)
+  self.assertEqual(self.ev('window.__utterances.find(u => u.text==="祝").rate'),0.35)
   self.ev('stopPlayback()')
  def test_search_and_visibility(self):
   self.page.locator('#search').fill('差（一）点儿');self.assertEqual(self.page.locator('article.card').count(),1)

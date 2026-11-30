@@ -38,7 +38,7 @@ class Level5Tests(unittest.TestCase):
  def test_single_character_waits_for_audio_end_and_has_longer_gap(self):
   self.ev('playQueue([{no:32,kind:"word",text:"代",audio:fixedAudio(32,"word")},{no:43,kind:"word",text:"福",audio:fixedAudio(43,"word")}],"single")')
   self.page.wait_for_function('window.__utterances.some(u => u.text==="代")')
-  self.assertEqual(self.ev('window.__utterances.find(u => u.text==="代").rate'),0.65)
+  self.assertEqual(self.ev('window.__utterances.find(u => u.text==="代").rate'),0.48)
   self.ev('window.__utterances.find(u => u.text==="代").onend()');self.page.wait_for_timeout(200)
   self.assertEqual(self.ev('window.__audios.length'),0)
   self.page.wait_for_function('window.__audios.length===1',timeout=2000)
