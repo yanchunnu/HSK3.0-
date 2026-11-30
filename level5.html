@@ -68,8 +68,8 @@
       .toTop { right:10px; bottom:56px; width:44px; height:44px; font-size:19px; }
     }
   </style>
-  <link rel="stylesheet" href="typing-test.css?v=20261130-shortaudio2">
-  <script src="typing-test.js?v=20261130-shortaudio2"></script>
+  <link rel="stylesheet" href="typing-test.css?v=20261130-shortaudio3">
+  <script src="typing-test.js?v=20261130-shortaudio3"></script>
 </head>
 <body>
 <!-- mobile playback controls v2 -->
@@ -136,6 +136,33 @@ function render() {
 function wordSpeechText(item) {
   // Meaning numbers and optional-letter brackets are printed annotations.
   return item.word.replace(/[0-9¹²³⁴⁵⁶⁷⁸⁹⁰()（）]/g, '');
+}
+
+const SHORT_WORDS = new Set([1,2,9,24,32,39,41,54,56,59,64,68,84,91,93,100,101,106,109,114,123,124,125,128,133,140,148,151,181,203,211,230,236,254,263,265,274,306,321,328,335,363,372,393,402,407,413,430,436,449,453,455,481,492,497,515,521,536,574,580,587,590,592,602,607,616,619,665,669,674,677,699,705,711,714,718,726,738,746,755,758,765,766,772,776,777,781,794,796,802,808,814,815,820,822,824,825,826,838,839,850,856,897,907,910,911,926,936,968,970,973,975,978,982,992,997,1002,1013,1014,1016,1017,1018,1019,1020,1021,1022,1023,1025,1033,1038,1051,1052,1053,1054,1055,1057,1070,1073,1085,1087,1106,1112,1115,1127,1148,1150,1156,1159,1161,1169,1176,1181,1198,1238,1245,1267,1290,1295,1296,1304,1305,1308,1312,1316,1330,1331,1337,1341,1355,1358,1359,1386,1391,1398,1403,1407,1422,1440,1490,1498,1511,1515,1517,1518,1531,1538,1548,1562,1586,1593,1594,1595,1598]);
+
+let speechWarmed = false;
+function warmSpeechEngine() {
+  if (speechWarmed || !window.speechSynthesis) return;
+  speechWarmed = true;
+  try {
+    if (typeof speechSynthesis.resume === 'function') speechSynthesis.resume();
+    const warm = new SpeechSynthesisUtterance(' ');
+    warm.volume = 0;
+    warm.rate = 1;
+    warm.lang = 'zh-CN';
+    speechSynthesis.speak(warm);
+  } catch (error) {}
+}
+function notePlayPath(kind) {
+  if (!/[?&]debug=1(?:&|$)/.test(location.search)) return;
+  let el = document.getElementById('play-path');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'play-path';
+    el.setAttribute('style', 'position:fixed;right:8px;bottom:8px;z-index:30;background:#102a43;color:#fff;font:12px/1.3 sans-serif;padding:4px 8px;border-radius:8px;opacity:.9');
+    document.body.appendChild(el);
+  }
+  el.textContent = kind;
 }
 
 function spokenWordLength(item) {
@@ -226,17 +253,20 @@ function playQueue(entries, label) {
     const item = entries[done];
     focusCurrent(item.no);
     showStatus(`${label} 재생 중 · ${item.progress || `${done+1}/${entries.length}`}`);
-    if (spokenWordLength(item) === 1) {
-      const text = oneCharacterText(item);
-      const pauseThen = nextStep => {
+    if (item.kind === 'word' && SHORT_WORDS.has(item.no)) {
+      warmSpeechEngine();
+      const text = oneCharacterText(item) || String(item.text || '');
+      const goNext = () => {
         state.nextTimer = setTimeout(() => {
           state.nextTimer = null;
           if (runId !== state.runId) return;
-          nextStep();
-        }, 600);
+          done++;
+          next();
+        }, gapAfterClip(item));
       };
-      const playSlowFile = pass => {
+      const playSlowFile = () => {
         if (runId !== state.runId) return;
+        notePlayPath('slow-clip');
         if (!item.audio) {
           fail(`${item.no}번 음원을 찾지 못했습니다. 잠시 후 다시 시도해 주세요.`);
           return;
@@ -249,7 +279,7 @@ function playQueue(entries, label) {
         audio.onended = () => {
           if (runId !== state.runId || state.currentAudio !== audio) return;
           state.currentAudio = null;
-          pauseThen(() => pass === 0 ? playSlowFile(1) : (done++, next()));
+          goNext();
         };
         audio.onerror = () => {
           if (runId !== state.runId || state.currentAudio !== audio) return;
@@ -261,35 +291,51 @@ function playQueue(entries, label) {
           }
         });
       };
-      const speakPass = pass => {
+      const speakOnce = () => {
         if (runId !== state.runId) return;
-        if (state.paused) { state.resumeNext = () => speakPass(pass); return; }
-        const voicePromise = typeof waitForChineseVoice === 'function' ? waitForChineseVoice() : Promise.resolve(null);
-        voicePromise.then(voice => {
-          if (runId !== state.runId) return;
-          if (state.paused) { state.resumeNext = () => speakPass(pass); return; }
-          if (!voice || !text) { playSlowFile(pass); return; }
-          const token = ++state.speechToken;
-          state.resumeSpeech = () => speakPass(pass);
-          const utterance = new SpeechSynthesisUtterance(text);
-          utterance.lang = voice.lang;
-          utterance.voice = voice;
-          utterance.rate = 0.7;
-          utterance.pitch = 1;
-          utterance.onend = () => {
-            if (runId !== state.runId || token !== state.speechToken || state.paused) return;
-            state.resumeSpeech = null;
-            pauseThen(() => pass === 0 ? speakPass(1) : (done++, next()));
-          };
-          utterance.onerror = () => {
-            if (runId !== state.runId || token !== state.speechToken || state.paused) return;
-            playSlowFile(pass);
-          };
-          if (typeof speechSynthesis.resume === 'function') speechSynthesis.resume();
-          speechSynthesis.speak(utterance);
-        });
+        if (state.paused) { state.resumeNext = speakOnce; return; }
+        const voice = typeof getChineseVoice === 'function' ? getChineseVoice() : null;
+        if (!voice || !text || !window.speechSynthesis) { playSlowFile(); return; }
+        const token = ++state.speechToken;
+        state.resumeSpeech = speakOnce;
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = voice.lang;
+        utterance.voice = voice;
+        utterance.rate = 0.65;
+        utterance.pitch = 1;
+        utterance.volume = 1;
+        utterance.onend = () => {
+          if (runId !== state.runId || token !== state.speechToken || state.paused) return;
+          state.resumeSpeech = null;
+          notePlayPath('tts');
+          goNext();
+        };
+        utterance.onerror = () => {
+          if (runId !== state.runId || token !== state.speechToken || state.paused) return;
+          playSlowFile();
+        };
+        if (typeof speechSynthesis.resume === 'function') speechSynthesis.resume();
+        speechSynthesis.speak(utterance);
       };
-      speakPass(0);
+      const voiceNow = typeof getChineseVoice === 'function' ? getChineseVoice() : null;
+      if (voiceNow) speakOnce();
+      else if (!window.speechSynthesis) playSlowFile();
+      else {
+        let settled = false;
+        const finish = () => {
+          if (settled || runId !== state.runId) return;
+          settled = true;
+          clearTimeout(timer);
+          speechSynthesis.removeEventListener('voiceschanged', onVoices);
+          if (state.paused) { state.resumeNext = speakOnce; return; }
+          if (getChineseVoice()) speakOnce();
+          else playSlowFile();
+        };
+        const onVoices = () => { if (getChineseVoice()) finish(); };
+        const timer = setTimeout(finish, 1000);
+        speechSynthesis.addEventListener('voiceschanged', onVoices);
+        onVoices();
+      }
       return;
     }
     if (item.audio) {
@@ -307,6 +353,7 @@ function playQueue(entries, label) {
         if (runId !== state.runId || state.currentAudio !== audio) return;
         fail(`${item.no}번 음원을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 재생하세요.`);
       };
+      notePlayPath('normal');
       audio.play().catch(() => {
         if (runId === state.runId && state.currentAudio === audio) {
           fail('음원을 재생하지 못했습니다. 재생 버튼을 다시 눌러 주세요.');
