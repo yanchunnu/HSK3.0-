@@ -67,8 +67,8 @@
       .toTop { right:10px; bottom:56px; width:44px; height:44px; font-size:19px; }
     }
   </style>
-  <link rel="stylesheet" href="typing-test.css?v=20261125-restore">
-  <script src="typing-test.js?v=20261125-restore"></script>
+  <link rel="stylesheet" href="typing-test.css?v=20261130-shortaudio">
+  <script src="typing-test.js?v=20261130-shortaudio"></script>
 </head>
 <body>
 <!-- mobile playback controls v2 -->
@@ -135,6 +135,66 @@ function wordSpeechText(item) {
   // Meaning numbers and optional-letter brackets are printed annotations.
   return item.word.replace(/[¹²³⁴⁵⁶⁷⁸⁹⁰()（）]/g, '');
 }
+
+function spokenWordLength(item) {
+  if (!item) return 0;
+  if (item.kind && item.kind !== 'word') return 0;
+  if (item.text) return [...String(item.text)].length;
+  if (typeof DATA === 'undefined' || typeof wordSpeechText !== 'function' || item.no == null) return 0;
+  const row = DATA.find(entry => entry.no === item.no);
+  return row ? [...wordSpeechText(row)].length : 0;
+}
+function gapAfterClip(item) {
+  return spokenWordLength(item) === 1 ? 1000 : 350;
+}
+const paddedWordUrls = new Map();
+function wavWithSilence(audioBuffer, leadSec, tailSec) {
+  const rate = audioBuffer.sampleRate;
+  const channels = audioBuffer.numberOfChannels;
+  const lead = Math.floor(leadSec * rate);
+  const tail = Math.floor(tailSec * rate);
+  const frames = lead + audioBuffer.length + tail;
+  const dataSize = frames * channels * 2;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+  const text = (offset, value) => { for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i)); };
+  text(0, 'RIFF'); view.setUint32(4, 36 + dataSize, true); text(8, 'WAVE');
+  text(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true); view.setUint32(24, rate, true);
+  view.setUint32(28, rate * channels * 2, true); view.setUint16(32, channels * 2, true); view.setUint16(34, 16, true);
+  text(36, 'data'); view.setUint32(40, dataSize, true);
+  const data = [];
+  for (let channel = 0; channel < channels; channel++) data.push(audioBuffer.getChannelData(channel));
+  let offset = 44;
+  for (let frame = 0; frame < frames; frame++) {
+    const source = frame - lead;
+    for (let channel = 0; channel < channels; channel++) {
+      let sample = 0;
+      if (source >= 0 && source < audioBuffer.length) sample = Math.max(-1, Math.min(1, data[channel][source]));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      offset += 2;
+    }
+  }
+  return buffer;
+}
+function paddedWordUrl(url) {
+  if (paddedWordUrls.has(url)) return Promise.resolve(paddedWordUrls.get(url));
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx || typeof fetch !== 'function') return Promise.resolve(null);
+  if (!paddedWordUrl.context) paddedWordUrl.context = new Ctx();
+  const context = paddedWordUrl.context;
+  if (context.state === 'suspended') context.resume();
+  return fetch(url).then(response => {
+    if (!response.ok) throw new Error('audio');
+    return response.arrayBuffer();
+  }).then(raw => context.decodeAudioData(raw.slice(0))).then(decoded => {
+    const wav = wavWithSilence(decoded, 0.3, 0.4);
+    const objectUrl = URL.createObjectURL(new Blob([wav], {type:'audio/wav'}));
+    paddedWordUrls.set(url, objectUrl);
+    return objectUrl;
+  }).catch(() => null);
+}
+
 function playQueue(entries, label) {
   clearTimeout(state.nextTimer);
   if (state.currentAudio) { state.currentAudio.pause(); state.currentAudio = null; }
@@ -160,8 +220,8 @@ function playQueue(entries, label) {
     document.querySelectorAll('.play').forEach(b => b.disabled = false);
     showStatus(message);
   };
-  const scheduleNext = () => {
-    state.nextTimer = setTimeout(() => { state.nextTimer = null; next(); }, 350);
+  const scheduleNext = item => {
+    state.nextTimer = setTimeout(() => { state.nextTimer = null; next(); }, gapAfterClip(item));
   };
   const next = async () => {
     if (runId !== state.runId) return;
@@ -187,17 +247,28 @@ function playQueue(entries, label) {
         if (runId !== state.runId || state.currentAudio !== audio) return;
         state.currentAudio = null;
         done++;
-        scheduleNext();
+        scheduleNext(item);
       };
       audio.onerror = () => {
         if (runId !== state.runId || state.currentAudio !== audio) return;
         fail(`${item.no}번 음원을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 재생하세요.`);
       };
-      audio.play().catch(() => {
-        if (runId === state.runId && state.currentAudio === audio) {
-          fail('음원을 재생하지 못했습니다. 재생 버튼을 다시 눌러 주세요.');
-        }
-      });
+      const beginPlayback = () => {
+        audio.play().catch(() => {
+          if (runId === state.runId && state.currentAudio === audio) {
+            fail('음원을 재생하지 못했습니다. 재생 버튼을 다시 눌러 주세요.');
+          }
+        });
+      };
+      if (spokenWordLength(item) === 1) {
+        paddedWordUrl(item.audio).then(url => {
+          if (runId !== state.runId || state.currentAudio !== audio) return;
+          if (url) audio.src = url;
+          beginPlayback();
+        }).catch(() => {
+          if (runId === state.runId && state.currentAudio === audio) beginPlayback();
+        });
+      } else beginPlayback();
       return;
     }
     fail(`${item.no}번 음원을 찾지 못했습니다. 잠시 후 다시 시도해 주세요.`);
