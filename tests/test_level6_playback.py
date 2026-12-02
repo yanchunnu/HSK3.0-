@@ -20,7 +20,7 @@ class Level6Tests(unittest.TestCase):
   self.assertEqual({r['sourceNo'] for r in rows},set(range(3601,5401)))
   self.assertEqual(self.page.get_by_role('link',name='5급 복습하기').get_attribute('href'),'level5.html')
   self.assertEqual(self.page.get_by_role('link',name='4급 복습하기').get_attribute('href'),'level4.html')
-  self.assertEqual(self.page.get_by_role('link',name='6급 PDF 내려받기').count(),0);self.assertTrue(self.page.get_by_role('link',name='단어 테스트 A형 인쇄').get_attribute('href').startswith('tests/HSK3.0_level6_testA.pdf?v=20261202-ans3col'));self.assertTrue(self.page.get_by_role('link',name='단어 테스트 B형 인쇄').get_attribute('href').startswith('tests/HSK3.0_level6_testB.pdf?v=20261202-ans3col'));self.assertEqual(self.page.get_by_role('link',name='단어 테스트 A형 인쇄').get_attribute('target'),'_blank')
+  self.assertEqual(self.page.get_by_role('link',name='6급 PDF 내려받기').count(),0);self.assertTrue(self.page.get_by_role('link',name='단어 테스트 A형 인쇄').get_attribute('href').startswith('tests/HSK3.0_level6_testA.pdf?v=20261202-hanzi18'));self.assertTrue(self.page.get_by_role('link',name='단어 테스트 B형 인쇄').get_attribute('href').startswith('tests/HSK3.0_level6_testB.pdf?v=20261202-hanzi18'));self.assertEqual(self.page.get_by_role('link',name='단어 테스트 A형 인쇄').get_attribute('target'),'_blank')
   m=json.loads((ROOT/'audio/level6-natural/manifest.json').read_text());self.assertEqual(m['voice_id'],'6c364011f30747c9a0a89eec3787cadc');self.assertEqual(len(m['clips']),3600)
   self.assertEqual({(c['no'],c['kind']) for c in m['clips']},{(n,k) for n in range(1,1801) for k in ['word','example']})
   routes=self.ev('FIXED_AUDIO');revision=self.ev('AUDIO_REVISION');self.assertTrue(revision)
